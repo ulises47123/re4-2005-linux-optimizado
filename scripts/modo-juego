@@ -1,0 +1,24 @@
+#!/bin/bash
+# Modo juego para equipos con un tope de energía bajo (probado en un Celeron N4120, 6 W, con XFCE).
+# En Steam > Propiedades > Opciones de lanzamiento:
+#   /home/TU_USUARIO/.local/bin/modo-juego %command%
+#
+# Variables opcionales:
+#   MJ_CPU=1300000      límite de CPU mientras se juega, en kHz
+#   MJ_BARRA=mi-barra   nombre exacto de la ventana del panel que se oculta (polybar, etc.)
+case "$SteamAppId" in
+  254700) D=1200000; export WINEDLLOVERRIDES="dinput8=n,b" ;;   # RE4 2005: carga re4_tweaks
+  *)      D=1000000 ;;
+esac
+CPU=${MJ_CPU:-$D}
+
+# Herramientas del sistema, sin las librerías que inyecta Steam
+s() { env -u LD_LIBRARY_PATH -u LD_PRELOAD DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" \
+      XDG_RUNTIME_DIR="/run/user/$UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID/bus" timeout 5 "$@" 2>/dev/null; }
+
+# Va por systemd para que Steam no lo mate al cerrar el juego
+s systemd-run --user --collect --quiet "$HOME/.local/bin/modo-juego-restaurar" $$ "$CPU" "${SteamAppId:-0}" "$MJ_BARRA"
+for w in $(s xdotool search --onlyvisible --name '^Steam$'); do s xdotool windowminimize "$w"; done
+s xfconf-query -c xfwm4 -p /general/use_compositing -s false
+[ -n "$MJ_BARRA" ] && s xdotool search --name "^$MJ_BARRA\$" windowunmap
+exec "$@"

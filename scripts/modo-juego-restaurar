@@ -1,0 +1,25 @@
+#!/bin/bash
+# Lo lanza modo-juego. $1=PID del juego  $2=límite de CPU (kHz)  $3=AppID  $4=ventana del panel
+# Limita la CPU solo mientras se juega (no al cargar ni en los videos) y al salir deja todo como estaba.
+export DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+JUEGO=$1; LIMITE=$2; APP=$3; BARRA=$4
+MAX=$(cat /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq); actual=0
+limite() {
+  [ "$1" = "$actual" ] && return
+  for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_max_freq; do echo "$1" > "$f"; done
+  actual=$1
+}
+# ¿RE4 tiene abierto un video .sfd? El doblaje los trae en 1080p y necesitan toda la CPU
+video() {
+  [ "$APP" = 254700 ] || return 1
+  for p in $(pgrep -x wineserver) $(pgrep -f '^S:.*bio4.exe'); do ls -l "/proc/$p/fd" 2>/dev/null; done | grep -q '\.sfd$'
+}
+n=0
+while [ -d "/proc/$JUEGO" ]; do
+  n=$((n+1))
+  if [ $n -lt 60 ] || video; then limite "$MAX"; else limite "$LIMITE"; fi
+  sleep 1
+done
+limite "$MAX"
+xfconf-query -c xfwm4 -p /general/use_compositing -s true
+[ -n "$BARRA" ] && xdotool search --name "^$BARRA\$" windowmap
